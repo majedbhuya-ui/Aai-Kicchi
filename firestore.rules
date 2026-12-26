@@ -1,0 +1,203 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email == 'majedbhuya@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidOutfitId(outfitId) {
+      return outfitId in ['default_lungi', 'red_panjabi', 'noakhali_tshirt', 'sunglass_jacket'];
+    }
+
+    function isValidStickerSlug(stickerId) {
+      return stickerId is string &&
+             stickerId.size() > 0 &&
+             stickerId.size() <= 48 &&
+             stickerId.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 80)) &&
+             (!('isBanned' in data) || data.isBanned is bool) &&
+             data.takaBalance is int &&
+             data.takaBalance >= 0 &&
+             data.takaBalance <= 99999999 &&
+             data.unlockedOutfits is list &&
+             data.unlockedOutfits.size() >= 1 &&
+             data.unlockedOutfits.size() <= 10 &&
+             data.unlockedOutfits[0] is string &&
+             data.equippedOutfit is string &&
+             isValidOutfitId(data.equippedOutfit) &&
+             data.equippedOutfit in data.unlockedOutfits &&
+             data.unlockedStickers is list &&
+             data.unlockedStickers.size() >= 1 &&
+             data.unlockedStickers.size() <= 40 &&
+             data.unlockedStickers[0] is string &&
+             data.equippedSticker is string &&
+             isValidStickerSlug(data.equippedSticker) &&
+             data.equippedSticker in data.unlockedStickers &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidGlobalConfig(data) {
+      return (!('billboards' in data) || (data.billboards is list && data.billboards.size() <= 5)) &&
+             (!('outfitPrices' in data) || data.outfitPrices is map) &&
+             (!('stickerPrices' in data) || data.stickerPrices is map) &&
+             (!('customStickers' in data) || (data.customStickers is list && data.customStickers.size() <= 20)) &&
+             (!('speedMultiplier' in data) || (data.speedMultiplier is number && data.speedMultiplier >= 0.5 && data.speedMultiplier <= 2.0)) &&
+             (!('trafficDensity' in data) || (data.trafficDensity is number && data.trafficDensity >= 0.3 && data.trafficDensity <= 2.2)) &&
+             (!('gasBurnRate' in data) || (data.gasBurnRate is number && data.gasBurnRate >= 0.2 && data.gasBurnRate <= 2.5)) &&
+             (!('takaMultiplier' in data) || (data.takaMultiplier is int && data.takaMultiplier in [1, 2, 5])) &&
+             (!('obstacleFrequency' in data) || (data.obstacleFrequency is number && data.obstacleFrequency >= 0.2 && data.obstacleFrequency <= 2.2)) &&
+             (!('weatherMode' in data) || data.weatherMode in ['SUNNY', 'RAINY', 'NIGHT']) &&
+             (!('landmarkMaijdee' in data) || (data.landmarkMaijdee is string && data.landmarkMaijdee.size() <= 80)) &&
+             (!('landmarkSonapur' in data) || (data.landmarkSonapur is string && data.landmarkSonapur.size() <= 80)) &&
+             (!('landmarkNoakhali' in data) || (data.landmarkNoakhali is string && data.landmarkNoakhali.size() <= 80)) &&
+             (!('noticeText' in data) || (data.noticeText is string && data.noticeText.size() <= 300)) &&
+             (!('maintenanceMode' in data) || data.maintenanceMode is bool) &&
+             (!('maintenanceMessage' in data) || (data.maintenanceMessage is string && data.maintenanceMessage.size() <= 300)) &&
+             (!('updatedAt' in data) || (data.updatedAt is timestamp && data.updatedAt <= request.time));
+    }
+
+    // Public non-PII live game configuration; writes strictly restricted to Super Admin
+    match /settings/globalConfig {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if isAdmin() &&
+                               isValidGlobalConfig(incoming()) &&
+                               incoming().keys().hasOnly([
+                                 'billboards',
+                                 'outfitPrices',
+                                 'stickerPrices',
+                                 'customStickers',
+                                 'speedMultiplier',
+                                 'trafficDensity',
+                                 'gasBurnRate',
+                                 'takaMultiplier',
+                                 'obstacleFrequency',
+                                 'weatherMode',
+                                 'landmarkMaijdee',
+                                 'landmarkSonapur',
+                                 'landmarkNoakhali',
+                                 'noticeText',
+                                 'maintenanceMode',
+                                 'maintenanceMessage',
+                                 'updatedAt'
+                               ]);
+      allow delete: if isAdmin();
+    }
+
+    match /users/{userId} {
+      // Only owner or Super Admin may get a single profile; ONLY Super Admin may list/search users
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId',
+                         'takaBalance',
+                         'unlockedOutfits',
+                         'equippedOutfit',
+                         'unlockedStickers',
+                         'equippedSticker',
+                         'createdAt',
+                         'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId',
+                         'email',
+                         'displayName',
+                         'takaBalance',
+                         'unlockedOutfits',
+                         'equippedOutfit',
+                         'unlockedStickers',
+                         'equippedSticker',
+                         'isBanned',
+                         'createdAt',
+                         'updatedAt'
+                       ]) &&
+                       (!('isBanned' in incoming()) || incoming().isBanned == false) &&
+                       (!('email' in incoming()) || incoming().email == request.auth.token.email) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isValidId(userId) &&
+                       (isAdmin() || isOwner(userId)) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidUserProfile(incoming(), userId) &&
+                       (
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+                           'displayName',
+                           'takaBalance',
+                           'unlockedOutfits',
+                           'equippedOutfit',
+                           'unlockedStickers',
+                           'equippedSticker',
+                           'isBanned',
+                           'updatedAt'
+                         ])) ||
+                         (isOwner(userId) &&
+                           (!('isBanned' in existing()) || existing().isBanned == false) &&
+                           (
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'displayName',
+                               'takaBalance',
+                               'unlockedOutfits',
+                               'equippedOutfit',
+                               'unlockedStickers',
+                               'equippedSticker',
+                               'updatedAt'
+                             ]) ||
+                             (
+                               !('email' in existing()) &&
+                               incoming().email == request.auth.token.email &&
+                               incoming().diff(existing()).affectedKeys().hasOnly([
+                                 'email',
+                                 'displayName',
+                                 'updatedAt'
+                               ])
+                             )
+                           )
+                         )
+                       );
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+  }
+}

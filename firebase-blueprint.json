@@ -1,0 +1,66 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Stores each player's Aai Kicchi cloud wallet, email for admin lookup, ban flag, unlocked outfits/stickers, and equipped selections.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the player." },
+        "email": { "type": "string", "description": "Verified Google email of the player." },
+        "displayName": { "type": "string", "description": "Optional Google display name of the player." },
+        "takaBalance": { "type": "integer", "description": "Virtual game currency balance in Taka (not real money)." },
+        "unlockedOutfits": { "type": "array", "description": "List of unlocked driver outfit IDs." },
+        "equippedOutfit": { "type": "string", "description": "Currently equipped 3D driver outfit ID." },
+        "unlockedStickers": { "type": "array", "description": "List of unlocked custom CNG sticker IDs (including admin-created stickers)." },
+        "equippedSticker": { "type": "string", "description": "Currently equipped custom CNG sticker ID." },
+        "isBanned": { "type": "boolean", "description": "Managed strictly by the Super Admin to ban or unban accounts." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written once via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp updated on every save via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "takaBalance",
+        "unlockedOutfits",
+        "equippedOutfit",
+        "unlockedStickers",
+        "equippedSticker",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GlobalConfig": {
+      "title": "GlobalConfig",
+      "description": "Public non-PII live configuration controlled strictly by Super Admin majedbhuya@gmail.com: billboards, shop pricing, custom stickers, gameplay physics tuning, weather, landmarks, scrolling notice, and maintenance mode.",
+      "type": "object",
+      "properties": {
+        "billboards": { "type": "array", "description": "Up to 5 highway billboard ads (imageUrl or compressed base64 + Bengali caption)." },
+        "outfitPrices": { "type": "object", "description": "Map of outfitId to virtual Taka price." },
+        "stickerPrices": { "type": "object", "description": "Map of stickerId to virtual Taka price." },
+        "customStickers": { "type": "array", "description": "Admin-defined custom text stickers." },
+        "speedMultiplier": { "type": "number", "description": "CNG speed tuning multiplier (0.6..1.8)." },
+        "trafficDensity": { "type": "number", "description": "Traffic density multiplier (0.4..2.0)." },
+        "gasBurnRate": { "type": "number", "description": "Gas consumption rate multiplier (0.3..2.2)." },
+        "takaMultiplier": { "type": "integer", "description": "Virtual Taka earning multiplier (1, 2, or 5)." },
+        "obstacleFrequency": { "type": "number", "description": "Road hazard frequency multiplier (0.3..2.0)." },
+        "weatherMode": { "type": "string", "enum": ["SUNNY", "RAINY", "NIGHT"], "description": "Live weather across Noakhali highway." },
+        "landmarkMaijdee": { "type": "string", "description": "Editable roadside sign text 1." },
+        "landmarkSonapur": { "type": "string", "description": "Editable roadside sign text 2." },
+        "landmarkNoakhali": { "type": "string", "description": "Editable roadside sign text 3." },
+        "noticeText": { "type": "string", "description": "Live scrolling notice banner shown on the home screen." },
+        "maintenanceMode": { "type": "boolean", "description": "Blocks non-admin players with a maintenance screen when true." },
+        "maintenanceMessage": { "type": "string", "description": "Custom Bengali maintenance message." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp updated on every admin save." }
+      }
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user cloud save document."
+    },
+    "/settings/globalConfig": {
+      "schema": { "$ref": "#/entities/GlobalConfig" },
+      "description": "Single global live config document managed exclusively by majedbhuya@gmail.com."
+    }
+  }
+}
