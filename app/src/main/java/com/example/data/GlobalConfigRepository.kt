@@ -1,7 +1,6 @@
 package com.example.data
 
 import android.content.Context
-import com.example.R
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -17,18 +16,20 @@ import kotlinx.coroutines.tasks.await
  * Readable by all players (including guests) and writable strictly by majedbhuya@gmail.com.
  */
 class GlobalConfigRepository(
-    private val db: FirebaseFirestore,
+    private val db: FirebaseFirestore?,
 ) {
-    constructor(context: Context) : this(
-        FirebaseFirestore.getInstance(
-            context.applicationContext.getString(R.string.firestore_database_id),
-        ),
-    )
+    constructor(context: Context) : this(safeFirestore(context))
 
-    private val configDoc get() = db.collection("settings").document("globalConfig")
+    private val configDoc get() = db?.collection("settings")?.document("globalConfig")
 
     fun observeGlobalConfig(): Flow<GlobalGameConfig> = callbackFlow {
-        val listener = configDoc.addSnapshotListener { snap, error ->
+        val doc = configDoc
+        if (doc == null) {
+            trySend(GlobalGameConfig())
+            close()
+            return@callbackFlow
+        }
+        val listener = doc.addSnapshotListener { snap, error ->
             if (error != null) {
                 handleFirestoreError(error, OperationType.GET, "settings/globalConfig")
                 trySend(GlobalGameConfig())
@@ -52,9 +53,11 @@ class GlobalConfigRepository(
 
     /** Real read-only connection health check measuring round-trip latency to Firestore. */
     suspend fun testConnection(): Result<Long> {
+        val doc = configDoc
+            ?: return Result.failure(IllegalStateException("Firebase কনফিগার করা হয়নি (অফলাইন/গেস্ট মোড চালু)।"))
         return try {
             val start = System.currentTimeMillis()
-            configDoc.get().await()
+            doc.get().await()
             Result.success((System.currentTimeMillis() - start).coerceAtLeast(1L))
         } catch (e: CancellationException) {
             throw e
@@ -65,6 +68,8 @@ class GlobalConfigRepository(
     }
 
     suspend fun saveGlobalConfig(config: GlobalGameConfig): Result<Unit> {
+        val doc = configDoc
+            ?: return Result.failure(IllegalStateException("Firebase সংযোগ নেই।"))
         val docPath = "settings/globalConfig"
         return try {
             val billboardMaps = config.billboards.take(5).mapIndexed { idx, b ->
@@ -112,7 +117,7 @@ class GlobalConfigRepository(
                 "maintenanceMessage" to config.maintenanceMessage.ifBlank { "গেমের আপডেট চলছে! একটু পরে আবার আসুন।" }.take(300),
                 "updatedAt" to FieldValue.serverTimestamp(),
             )
-            configDoc.set(payload).await()
+            doc.set(payload).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

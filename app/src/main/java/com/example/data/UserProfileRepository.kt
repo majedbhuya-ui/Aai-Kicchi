@@ -2,10 +2,7 @@ package com.example.data
 
 import android.content.Context
 import androidx.annotation.Keep
-import com.example.R
-import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
-import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -38,19 +35,17 @@ data class UserProfile(
  * plus Super Admin read/list/manage methods.
  */
 class UserProfileRepository(
-    private val db: FirebaseFirestore,
+    private val db: FirebaseFirestore?,
 ) {
-    constructor(context: Context) : this(
-        FirebaseFirestore.getInstance(
-            context.applicationContext.getString(R.string.firestore_database_id),
-        ),
-    )
+    constructor(context: Context) : this(safeFirestore(context))
 
     private fun requireUserId(): String =
-        Firebase.auth.currentUser?.uid
+        safeFirebaseAuth()?.currentUser?.uid
             ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
 
     suspend fun loadOrCreateProfile(displayName: String?, email: String?): Result<UserProfile> {
+        val firestore = db
+            ?: return Result.failure(IllegalStateException("Firebase সংযোগ নেই (গেস্ট মোড চালু)।"))
         val uid = try {
             requireUserId()
         } catch (e: IllegalStateException) {
@@ -60,7 +55,7 @@ class UserProfileRepository(
         val safeEmail = (email ?: "").trim().take(120)
         val safeName = (displayName ?: "").trim().take(80)
         return try {
-            val docRef = db.collection("users").document(uid)
+            val docRef = firestore.collection("users").document(uid)
             val snap = docRef.get().await()
             if (snap.exists()) {
                 val parsed = parseSafeProfile(snap, uid)
@@ -126,6 +121,8 @@ class UserProfileRepository(
         unlockedStickers: Set<String>,
         equippedSticker: String,
     ): Result<Unit> {
+        val firestore = db
+            ?: return Result.failure(IllegalStateException("Firebase সংযোগ নেই।"))
         val uid = try {
             requireUserId()
         } catch (e: IllegalStateException) {
@@ -154,7 +151,7 @@ class UserProfileRepository(
                 "equippedSticker" to safeEquippedSticker,
                 "updatedAt" to FieldValue.serverTimestamp(),
             )
-            db.collection("users").document(uid).update(updateMap).await()
+            firestore.collection("users").document(uid).update(updateMap).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -166,8 +163,10 @@ class UserProfileRepository(
 
     /** Super Admin ONLY: fetch all registered users for the Users & Taka tab. */
     suspend fun listAllUsersForAdmin(): Result<List<UserProfile>> {
+        val firestore = db
+            ?: return Result.failure(IllegalStateException("Firebase সংযোগ নেই।"))
         return try {
-            val snaps = db.collection("users").get().await()
+            val snaps = firestore.collection("users").get().await()
             val list = snaps.documents.map { doc -> parseSafeProfile(doc, doc.id) }
                 .sortedByDescending { it.takaBalance }
             Result.success(list)
@@ -187,6 +186,8 @@ class UserProfileRepository(
         unlockStickers: List<String>? = null,
         isBanned: Boolean? = null,
     ): Result<Unit> {
+        val firestore = db
+            ?: return Result.failure(IllegalStateException("Firebase সংযোগ নেই।"))
         val docPath = "users/$targetUid"
         return try {
             val updates = mutableMapOf<String, Any>("updatedAt" to FieldValue.serverTimestamp())
@@ -210,7 +211,7 @@ class UserProfileRepository(
             if (isBanned != null) {
                 updates["isBanned"] = isBanned
             }
-            db.collection("users").document(targetUid).update(updates).await()
+            firestore.collection("users").document(targetUid).update(updates).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

@@ -12,8 +12,7 @@ import com.example.data.GlobalGameConfig
 import com.example.data.UserProfile
 import com.example.data.UserProfileRepository
 import com.example.data.isSuperAdminAccount
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
+import com.example.data.safeFirebaseAuth
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -167,11 +166,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 _hudState.update { it.copy(loadingProgress = i.toFloat() / steps) }
             }
             delay(80L)
-            val user = try {
-                Firebase.auth.currentUser
-            } catch (_: Throwable) {
-                null
-            }
+            val user = safeFirebaseAuth(getApplication())?.currentUser
             if (user != null) {
                 onGoogleAuthenticated()
             } else {
@@ -182,11 +177,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onGoogleAuthenticated() {
         isGuestMode = false
-        val user = try {
-            Firebase.auth.currentUser
-        } catch (_: Throwable) {
-            null
-        }
+        val user = safeFirebaseAuth(getApplication())?.currentUser
         val name = user?.displayName?.takeIf { it.isNotBlank() } ?: user?.email
         val email = user?.email
         val superAdmin = isSuperAdminAccount(email, user?.isEmailVerified == true)
@@ -443,11 +434,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun saveAllProgress() {
         persistLocalPrefs()
-        val hasUser = try {
-            Firebase.auth.currentUser != null
-        } catch (_: Throwable) {
-            false
-        }
+        val hasUser = safeFirebaseAuth(getApplication())?.currentUser != null
         if (!isGuestMode && hasUser) {
             val bal = savedWalletBase
             val uOut = unlockedOutfits
